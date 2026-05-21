@@ -1,6 +1,6 @@
 # MEDIAI — Système Multi-Agents d'Orientation Clinique
 
-> **Projet académique** — Outil d'orientation clinique préliminaire basé sur une architecture multi-agents.
+> **Projet académique** — Outil d'orientation clinique préliminaire basé sur une architecture multi-agents.  
 > Ce système ne remplace pas une consultation médicale professionnelle.
 
 ---
@@ -19,7 +19,8 @@
 10. [Interface Frontend](#interface-frontend)
 11. [Cas de test](#cas-de-test)
 12. [Captures d'écran](#captures-décran)
-13. [Mention légale](#mention-légale)
+13. [Fonctionnalités implémentées](#fonctionnalités-implémentées)
+14. [Mention légale](#mention-légale)
 
 ---
 
@@ -27,9 +28,9 @@
 
 MEDIAI est un système d'orientation clinique préliminaire construit autour d'une architecture **multi-agents LangGraph**. Il simule un parcours de consultation numérique en trois phases :
 
-1. **Phase diagnostic** — Un agent pose 5 questions ciblées au patient via un tool `ask_patient`, analyse les symptômes par pattern-matching et détecte les red flags médicaux.
+1. **Phase diagnostic** — Un agent pose 5 questions ciblées au patient via un tool `ask_patient`, analyse les symptômes par pattern-matching et détecte les red flags médicaux via le serveur MCP.
 2. **Phase Human-in-the-Loop** — Le workflow s'interrompt (via `interrupt_before` de LangGraph) pour soumettre la synthèse à un médecin superviseur humain, qui valide ou rejette l'orientation.
-3. **Phase rapport** — Un agent génère un rapport clinique structuré en PDF, intégrant les recommandations des outils MCP.
+3. **Phase rapport** — Un agent génère un rapport clinique structuré intégrant les recommandations des outils MCP, la note du médecin et la mention légale obligatoire.
 
 ---
 
@@ -42,13 +43,13 @@ MEDIAI est un système d'orientation clinique préliminaire construit autour d'u
 │   Écran 1 : Accueil / Saisie patient                           │
 │   Écran 2 : Consultation (chat 5 questions)                     │
 │   Écran 3 : Validation médecin (Human-in-the-Loop)             │
-│   Écran 4 : Rapport final + export PDF                         │
+│   Écran 4 : Rapport final + export TXT                         │
 └──────────────────────────┬──────────────────────────────────────┘
                            │ HTTP REST
                            ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│                    API FastAPI  :8500                           │
-│   POST /sessions/start          GET /consultation/{id}         │
+│                    API FastAPI  :8000                           │
+│   POST /consultation/start      GET /health                    │
 │   POST /consultation/{id}/answer                               │
 │   POST /consultation/{id}/resume  (physician approve/reject)   │
 │   GET  /consultation/{id}/report                               │
@@ -76,6 +77,8 @@ MEDIAI est un système d'orientation clinique préliminaire construit autour d'u
 └─────────────────────────────────────────────────────────────────┘
 ```
 
+![Architecture MEDIAI](screenshots/architecture.png)
+
 ---
 
 ## Stack technologique
@@ -84,11 +87,10 @@ MEDIAI est un système d'orientation clinique préliminaire construit autour d'u
 |-----------|------------|------|
 | Orchestration agents | **LangGraph** `≥1.1.10` | Graphe d'état, Human-in-the-Loop, `interrupt_before` |
 | Agents / Tools | **LangChain** `≥1.2.17` | Tools `ask_patient`, `recommend_interim_care` |
-| API Backend | **FastAPI** `≥0.136.1` + **Uvicorn** | 8 routes REST, CORS, état en mémoire |
+| API Backend | **FastAPI** `≥0.136.1` + **Uvicorn** | Routes REST, CORS, état en mémoire |
 | LLM local | **Ollama** + `qwen2.5:7b` | Génération des questions et du rapport |
 | Protocole outils | **MCP** `≥1.27.0` (FastMCP) | Serveur d'outils médicaux via stdio |
 | Frontend | **Streamlit** `≥1.57.0` | Interface de consultation Night Clinic |
-| Export PDF | **ReportLab** `≥4.5.1` | Génération du rapport PDF structuré |
 | Modèles de données | **Pydantic** `≥2.13.3` | Validation des requêtes API |
 | Gestion dépendances | **uv** | Lockfile reproductible (`uv.lock`) |
 
@@ -103,7 +105,7 @@ medical_multi_agent/
 │       ├── state.py               # MedicalState — état partagé LangGraph (TypedDict)
 │       ├── graph.py               # create_medical_graph() + build_graph() pour LangGraph Studio
 │       ├── llm.py                 # Connexion LLM Ollama (qwen2.5:7b)
-│       ├── api.py                 # API FastAPI — 8 routes, logique de session
+│       ├── api.py                 # API FastAPI — routes REST, logique de session
 │       ├── nodes/
 │       │   ├── supervisor.py      # Supervisor — routage conditionnel du workflow
 │       │   ├── diagnostic_agent.py # DiagnosticAgent — 5 questions + synthèse symptomatique
@@ -117,11 +119,21 @@ medical_multi_agent/
 │   └── server.py                  # Serveur MCP FastMCP — 5 outils médicaux
 ├── frontend/
 │   └── app.py                     # Interface Streamlit — 4 écrans
+├── screenshots/                   # Captures d'écran de l'interface
+│   ├── architecture.png           # Diagramme d'architecture
+│   ├── 01_accueil.png
+│   ├── 02_formulaire.png
+│   ├── 03_consultation.png
+│   ├── 04_medecin_haut.png
+│   ├── 04_medecin_bas.png
+│   ├── 05_rapport_haut.png
+│   └── 05_rapport_bas.png
 ├── langgraph.json                  # Configuration LangGraph Studio (build_graph)
-├── pyproject.toml                  # Dépendances + métadonnées (Python ≥3.14)
+├── pyproject.toml                  # Dépendances + métadonnées
 ├── uv.lock                         # Lockfile reproductible uv
 ├── launch.bat                      # Script de lancement tout-en-un (Windows)
 ├── main.py                         # Point d'entrée alternatif
+├── .gitignore                      # Exclusions Git (.venv, __pycache__, .env)
 └── README.md
 ```
 
@@ -129,15 +141,15 @@ medical_multi_agent/
 
 ## Workflow multi-agents
 
-### Agents et responsabilités
+### Les 4 agents et leurs responsabilités
 
-**Supervisor** — Orchestre l'ensemble du workflow. À chaque étape, il lit l'état (`MedicalState`) et décide via des `conditional_edges` vers quel agent router (`diagnostic`, `physician_review`, `report`, ou `END`).
+**Supervisor** — Orchestre l'ensemble du workflow. À chaque étape, il lit l'état (`MedicalState`) et décide via des `conditional_edges` vers quel agent router : `diagnostic`, `physician_review`, `report`, ou `END`.
 
-**DiagnosticAgent** — Pose 5 questions progressives au patient via le tool `ask_patient`. À chaque réponse, il enrichit l'état partagé. Après la 5ème réponse, il analyse les symptômes par pattern-matching sur 8 catégories cliniques (`grippe`, `gastro`, `respiratoire`, `stress_anxiété`, `allergie`, `hypertension`, `diabète`, `bénin`) et appelle le MCP pour détecter les red flags.
+**DiagnosticAgent** — Pose 5 questions progressives au patient via le tool `ask_patient`. À chaque réponse il enrichit l'état partagé. Après la 5ème réponse, il analyse les symptômes par pattern-matching sur 8 catégories cliniques (`grippe`, `gastro`, `respiratoire`, `stress_anxiété`, `allergie`, `hypertension`, `diabète`, `bénin`) et appelle le serveur MCP pour détecter les red flags.
 
-**PhysicianReview** — Nœud de validation humaine. LangGraph suspend l'exécution **avant** ce nœud (`interrupt_before=["physician_review"]`). Le médecin reçoit la synthèse et peut approuver (le workflow reprend vers ReportAgent) ou rejeter (le diagnostic repart de zéro).
+**PhysicianReview** — Nœud de validation humaine. LangGraph suspend l'exécution **avant** ce nœud (`interrupt_before=["physician_review"]`, `MemorySaver` comme checkpointer). Le médecin reçoit la synthèse et peut approuver — le workflow reprend vers ReportAgent — ou rejeter — le diagnostic repart de zéro.
 
-**ReportAgent** — Génère le rapport clinique final en intégrant : la synthèse du diagnostic, la note du médecin superviseur, les recommandations MCP et la mention légale obligatoire.
+**ReportAgent** — Génère le rapport clinique final en intégrant : la synthèse du diagnostic, la note du médecin superviseur, les recommandations MCP (`get_medical_guidelines`, `generate_interim_care_plan`) et la mention légale obligatoire.
 
 ### Diagramme de séquence
 
@@ -153,14 +165,14 @@ Patient         Frontend       API FastAPI      LangGraph         Médecin
   │ Répond (×5)    │               │                │                │
   │────────────────►               │                │                │
   │                │               │ Analyse sympt. │                │
-  │                │               │──────────────►─│                │
+  │                │               │───────────────►│                │
   │                │  Synthèse     │                │ INTERRUPTION   │
   │                │◄──────────────│◄───────────────│                │
   │                │               │                │ Validation     │
   │                │               │◄───────────────────────────────►│
   │                │               │ POST /resume   │                │
-  │                │               │──────────────►─│                │
-  │                │  Rapport PDF  │                │                │
+  │                │               │───────────────►│                │
+  │                │  Rapport      │                │                │
   │◄───────────────│◄──────────────│◄───────────────│                │
 ```
 
@@ -178,7 +190,7 @@ Patient         Frontend       API FastAPI      LangGraph         Médecin
 
 ```bash
 # 1. Cloner le dépôt
-git clone https://github.com/<votre-username>/medical_multi_agent.git
+git clone https://github.com/BouthainaBoubou/medical_multi_agent.git
 cd medical_multi_agent
 
 # 2. Installer les dépendances
@@ -205,21 +217,16 @@ echo "OPENAI_API_KEY=not-needed" > .env
 launch.bat
 ```
 
-Ce script vérifie la structure du projet, installe les dépendances manquantes, démarre le backend FastAPI sur le port **8500** et le frontend Streamlit sur le port **8501** dans deux fenêtres séparées.
+Ce script démarre le backend FastAPI sur le port **8000** et le frontend Streamlit sur le port **8501** dans deux fenêtres séparées.
 
-### Option 2 — Lancement manuel (3 terminaux)
+### Option 2 — Lancement manuel (2 terminaux)
 
-**Terminal 1 — Serveur MCP** (optionnel, un fallback local est intégré)
+**Terminal 1 — API FastAPI**
 ```bash
-python mcp_server/server.py
+uv run uvicorn backend.app.api:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-**Terminal 2 — API FastAPI**
-```bash
-uv run uvicorn backend.app.api:app --host 0.0.0.0 --port 8500 --reload
-```
-
-**Terminal 3 — Frontend Streamlit**
+**Terminal 2 — Frontend Streamlit**
 ```bash
 uv run streamlit run frontend/app.py --server.port 8501
 ```
@@ -231,15 +238,15 @@ langgraph dev
 # Puis ouvrir https://smith.langchain.com/studio
 ```
 
-LangGraph Studio utilise la fonction `build_graph()` définie dans `backend/app/graph.py` et configurée dans `langgraph.json`.
+LangGraph Studio utilise la fonction `build_graph()` configurée dans `langgraph.json`.
 
 ### URLs de service
 
 | Service | URL |
 |---------|-----|
 | Frontend Streamlit | http://localhost:8501 |
-| API FastAPI | http://localhost:8500 |
-| Documentation interactive (Swagger) | http://localhost:8500/docs |
+| API FastAPI | http://localhost:8000 |
+| Documentation Swagger | http://localhost:8000/docs |
 
 ---
 
@@ -250,29 +257,35 @@ Vérifie que l'API est opérationnelle.
 
 **Réponse** `200`
 ```json
-{ "status": "ok", "service": "Medical Multi-Agent API v2.0" }
+{ "status": "ok", "service": "Medical Multi-Agent API" }
 ```
 
 ---
 
-### `POST /sessions/start` · `POST /consultation/start`
+### `POST /consultation/start`
 Démarre une nouvelle session de consultation.
 
 **Corps de la requête**
 ```json
 {
   "patient_info": {
-    "prenom": "Alice",
+    "prenom": "Marie",
     "nom": "Dupont",
     "age": 34,
-    "sexe": "F",
-    "symptomes": "J'ai de la toux et de la fièvre depuis 3 jours",
-    "antecedents": "Asthme léger"
+    "sexe": "Femme",
+    "symptomes": "Fièvre à 38.8°C depuis 3 jours, maux de tête intenses",
+    "antecedents": "Asthme léger, allergie à la pénicilline"
   }
 }
 ```
 
-**Réponse** `200` — retourne `session_id`, la première question (`first_question`) et `waiting_for: "patient_answer"`.
+**Réponse** `200`
+```json
+{
+  "session_id": "uuid-xxxx",
+  "question": "Depuis combien de temps avez-vous ces symptômes exactement ?"
+}
+```
 
 ---
 
@@ -281,7 +294,7 @@ Enregistre la réponse du patient à la question courante.
 
 **Corps de la requête**
 ```json
-{ "answer": "La fièvre monte à 38.8°C le soir" }
+{ "answer": "La fièvre monte à 38.8°C le soir depuis 3 jours" }
 ```
 
 **Comportement** — Si c'est la 5ème réponse, déclenche l'analyse complète (pattern-matching + red flags MCP) et passe en `physician_review`. Sinon, retourne la question suivante.
@@ -289,13 +302,13 @@ Enregistre la réponse du patient à la question courante.
 ---
 
 ### `POST /consultation/{session_id}/resume`
-Validation Human-in-the-Loop par le médecin.
+Validation Human-in-the-Loop par le médecin superviseur.
 
 **Corps de la requête**
 ```json
 {
   "approved": true,
-  "physician_note": "Syndrome grippal probable, paracétamol 1g × 3/j"
+  "physician_note": "Syndrome grippal probable. Paracétamol 1g × 3/j, repos strict, hydratation 2L/j."
 }
 ```
 
@@ -303,18 +316,22 @@ Si `approved: false`, le diagnostic repart de zéro (les réponses sont effacée
 
 ---
 
-### `POST /consultation/{session_id}/physician`
-Alias de validation médecin via champs `validation` + `treatment`.
-
----
-
-### `GET /consultation/{session_id}`
-Retourne l'état complet de la session courante.
-
----
-
 ### `GET /consultation/{session_id}/report`
-Retourne le rapport final structuré après validation médecin. Retourne `400` si le rapport n'est pas encore généré.
+Retourne le rapport clinique final structuré après validation médecin.
+
+**Réponse** `200`
+```json
+{
+  "session_id": "uuid-xxxx",
+  "diagnostic": "Syndrome grippal probable",
+  "confidence": 4,
+  "synthesis": "Patient présentant fièvre, toux sèche et fatigue intense...",
+  "red_flags": [],
+  "interim_care": "Repos, paracétamol, hydratation...",
+  "physician_note": "Syndrome grippal probable...",
+  "urgency_level": 3
+}
+```
 
 ---
 
@@ -324,10 +341,10 @@ Le serveur MCP (`mcp_server/server.py`) expose 5 outils via le protocole stdio J
 
 | Outil MCP | Description |
 |-----------|-------------|
-| `check_red_flags` | Détecte les signaux d'alerte dans les symptômes décrits (urgence cardiaque, neurologique, hémorragie, anaphylaxie, sepsis, urgence diabétique) |
+| `check_red_flags` | Détecte les signaux d'alerte dans les symptômes (urgence cardiaque, neurologique, hémorragie, anaphylaxie, sepsis) |
 | `get_medical_guidelines` | Retourne les recommandations cliniques générales pour un symptôme donné |
-| `generate_interim_care_plan` | Génère un plan de soins intermédiaires à partir de la synthèse et des recommandations |
-| `assess_severity` | Évalue le niveau de sévérité des symptômes |
+| `generate_interim_care_plan` | Génère un plan de soins intermédiaires à partir de la synthèse diagnostique |
+| `assess_severity` | Évalue le niveau de sévérité des symptômes (1 à 5) |
 | `get_emergency_contacts` | Retourne les contacts d'urgence adaptés à la situation |
 
 ---
@@ -338,28 +355,29 @@ Le frontend Streamlit (`frontend/app.py`) implémente un thème **Night Clinic**
 
 | Écran | Contenu |
 |-------|---------|
-| **Accueil** | Formulaire de saisie patient (prénom, nom, âge, sexe, symptômes, antécédents) |
+| **Accueil** | Page d'accueil avec statut API en temps réel et présentation des 4 composants |
+| **Formulaire patient** | Saisie prénom, nom, âge, sexe, symptômes et antécédents médicaux |
 | **Consultation** | Chat interactif — 5 questions/réponses avec compteur et bulles stylées |
 | **Validation médecin** | Synthèse diagnostique, red flags, plan de soins MCP, formulaire de validation/rejet |
-| **Rapport final** | Rapport complet, indicateur d'urgence, export PDF (ReportLab) |
+| **Rapport final** | Rapport complet, indicateur d'urgence, barre de confiance IA, export TXT |
+
+Le panneau latéral affiche en temps réel le statut des 4 agents IA, les outils MCP utilisés et les informations de session.
 
 ---
 
 ## Cas de test
 
-Trois cas illustratifs pour valider le workflow complet :
+**Cas 1 — Syndrome grippal** *(cas nominal)*
+> Symptômes : "Fièvre à 38.8°C depuis 3 jours, maux de tête, courbatures"  
+> Orientation attendue : `grippe` — niveau d'urgence 3 (consultation programmée)
 
-**Cas 1 — Syndrome respiratoire**
-> "J'ai de la toux et de la fièvre depuis 3 jours"
-> Orientation attendue : `respiratoire` ou `grippe`
+**Cas 2 — Urgence cardiaque** *(red flags)*
+> Symptômes : "Douleur thoracique intense et essoufflement soudain"  
+> Orientation attendue : `urgence` — `urgence_cardiaque` détectée par MCP — niveau d'urgence 1
 
-**Cas 2 — Urgence (red flags)**
-> "Douleur thoracique intense et essoufflement soudain"
-> Orientation attendue : `urgence` — `urgence_cardiaque` détectée par MCP
-
-**Cas 3 — Cas bénin**
-> "Légère fatigue et petit rhume depuis hier"
-> Orientation attendue : `bénin` — surveillance à domicile
+**Cas 3 — Cas bénin** *(surveillance)*
+> Symptômes : "Légère fatigue et petit rhume depuis hier"  
+> Orientation attendue : `bénin` — niveau d'urgence 3 (surveillance à domicile)
 
 ---
 
@@ -374,6 +392,7 @@ Trois cas illustratifs pour valider le workflow complet :
 | Validation médecin — note + boutons | `screenshots/04_medecin_bas.png` |
 | Rapport final — haut | `screenshots/05_rapport_haut.png` |
 | Rapport final — bas | `screenshots/05_rapport_bas.png` |
+| Architecture | `screenshots/architecture.png` |
 
 ![Accueil](screenshots/01_accueil.png)
 ![Formulaire patient](screenshots/02_formulaire.png)
@@ -387,18 +406,21 @@ Trois cas illustratifs pour valider le workflow complet :
 
 ## Fonctionnalités implémentées
 
-- [x] Architecture Supervisor + 2 agents métiers (DiagnosticAgent, ReportAgent)
-- [x] Human-in-the-Loop réel via `interrupt_before=["physician_review"]`
+- [x] Architecture Supervisor + 3 agents métiers (DiagnosticAgent, PhysicianReview, ReportAgent)
+- [x] Human-in-the-Loop réel via `interrupt_before=["physician_review"]` + `MemorySaver`
 - [x] 5 questions progressives via le tool `ask_patient`
 - [x] Détection des red flags via le serveur MCP (`check_red_flags`)
-- [x] Recommandations intermédiaires via MCP (`generate_interim_care_plan`)
-- [x] Serveur MCP avec 5 outils médicaux (FastMCP, stdio)
-- [x] API FastAPI avec 8 routes et documentation Swagger
-- [x] Frontend Streamlit 4 écrans (thème Night Clinic)
-- [x] Export rapport PDF structuré (ReportLab)
+- [x] Plan de soins intermédiaires via MCP (`generate_interim_care_plan`)
+- [x] Recommandations cliniques via MCP (`get_medical_guidelines`)
+- [x] Serveur MCP avec 5 outils médicaux (FastMCP, stdio JSON-RPC)
+- [x] API FastAPI avec routes documentées (Swagger sur `/docs`)
+- [x] Frontend Streamlit 4 écrans (thème Night Clinic dark mode)
+- [x] Panneau latéral temps réel — statut agents + MCP tools + session
+- [x] Export rapport TXT téléchargeable
 - [x] Compatible LangGraph Studio (`build_graph`)
 - [x] Fallback local si le serveur MCP est indisponible
 - [x] Mention légale obligatoire dans chaque rapport
+- [x] Indicateur de santé API (`GET /health`) affiché dans l'interface
 
 ---
 
@@ -410,4 +432,4 @@ En cas de symptômes graves ou d'urgence, appelez le **15 (SAMU)** ou le **112**
 
 ---
 
-*MEDIAI — LangGraph · FastAPI · MCP Server · Streamlit*
+*MEDIAI — LangGraph · FastAPI · MCP Server · Streamlit · Ollama*
